@@ -1,0 +1,64 @@
+[ana_yol_haritas.md](https://github.com/user-attachments/files/35979153/ana_yol_haritas.md)
+# 🗺️ Akıllı Fiyat ve Stok Takip Butonu - Proje Yol Haritası (Roadmap)
+
+Bu doküman, **Trendyol, Amazon, Hepsiburada ve Sahibinden** platformlarını destekleyen **Akıllı Fiyat ve Stok Takip Butonu** projesinin uçtan uca geliştirme yol haritasını içermektedir. Bağlam şişmesini (context bloat) önlemek ve token dostu bir geliştirme süreci yürütmek amacıyla her geliştirme aşaması kendi bağımsız faz dosyasına ayrılmıştır.
+
+---
+
+## 🛠️ Teknoloji Yığını ve Kesin Sürümler (Tech Stack)
+
+Proje boyunca kararlılık ve uyumluluk için aşağıdaki teknoloji ve sürümler kullanılacaktır:
+
+* **Tarayıcı Eklentisi (Chrome Extension):** Manifest V3, React `18.3.1`, TypeScript `5.5.4`, Vite `5.4.0`, `@crxjs/vite-plugin` `2.0.0-beta.25`, Tailwind CSS `3.4.10`
+* **Web Dashboard (Frontend):** Next.js `14.2.5` (App Router), React `18.3.1`, TypeScript `5.5.4`, Tailwind CSS `3.4.10`, Lucide React `0.427.0`, Recharts `2.12.7` (Fiyat geçmişi grafikleri için)
+* **Backend API:** Python `3.11.9`, FastAPI `0.112.0`, Uvicorn `0.30.6`, Pydantic `2.8.2`, SQLAlchemy `2.0.32` (Async)
+* **Veri Kazıma (Multi-Platform Scraper):** Playwright `1.46.0`, BeautifulSoup4 `4.12.3`, httpx `0.27.0`
+* **Görev Kuyruğu ve Zamanlayıcı:** Celery `5.4.0`, Redis `7.2.5`
+* **Veri Tabanı & Kimlik Doğrulama:** PostgreSQL `16.4`, Alembic `1.13.2`, JWT (`python-jose` `3.3.0`), Passlib (`bcrypt` `4.2.0`)
+* **Bildirim Servisleri:** `python-telegram-bot` `21.4`, Web Push API (`pywebpush` `2.0.0`), Resend/SMTP API
+
+---
+
+## 🛡️ Temel Geliştirme İlkeleri (4 Ana Prensip)
+
+Tüm fazlarda ve `.cursor/rules` yapılandırmasında şu 4 temel ilke tavizsiz uygulanacaktır:
+
+1. **Güvenlik (Security):** JWT tabanlı kimlik doğrulama, CORS kısıtlamaları, SQL Injection koruması, kullanıcı parolalarının `bcrypt` ile hashlenmesi, API Rate-Limiting ve `.env` ile gizli anahtar yönetimi.
+2. **Performans ve Hız (Performance & Speed):** Asenkron I/O (FastAPI + Playwright async), Redis önbellekleme (aynı ürünün 15 dakika içinde tekrar kazınmasını önleme), veritabanı indeksleme ve tarayıcı eklentisinde sıfır gecikmeli (non-blocking) DOM enjeksiyonu.
+3. **Kullanıcı Deneyimi (UX):** Trendyol, Amazon, Hepsiburada ve Sahibinden sayfalarında site tasarımını bozmayan, tek tıkla kural kurulumu sağlayan akıllı buton, anlaşılır hata mesajları ve anlık bildirim geri bildirimleri.
+4. **Front-End Tasarım Kalitesi:** Modern, erişilebilir (WCAG uyumlu), mobil/masaüstü duyarlı (responsive), tutarlı renk paletine sahip ve yüksek okunabilirlik sunan arayüz tasarımı.
+
+---
+
+## 📂 Faz Bazlı Geliştirme Planı (Token Dostu Modüler Yapı)
+
+Geliştirme sürecinde yapay zeka asistanına yalnızca ilgili fazın dosyasını vererek ilerleyiniz:
+
+* **[Faz 1: Altyapı, Mimari Kurulum ve GitHub İş Akışı](faz-1.md)**
+  * *Kapsam:* Monorepo klasör yapısı, GitHub deposu, branch stratejisi, Docker Compose (PostgreSQL + Redis), `.cursor/rules` yapılandırması.
+* **[Faz 2: Veri Tabanı Mimarisi ve Güvenlik Katmanı](faz-2.md)**
+  * *Kapsam:* PostgreSQL şemaları (Users, TrackedItems, PriceHistory, Alerts), Alembic migrasyonları, JWT Auth ve güvenlik kuralları.
+* **[Faz 3: Çoklu Platform Veri Kazıma Motoru (Scraper Adapters)](faz-3.md)**
+  * *Kapsam:* Trendyol, Amazon, Hepsiburada ve Sahibinden için özel Adapter sınıfları, anti-bot önlemleri, fiyat/stok ayrıştırma.
+* **[Faz 4: Backend API ve Asenkron Görev Kuyruğu (Celery & Redis)](faz-4.md)**
+  * *Kapsam:* FastAPI uç noktaları, Redis önbellekleme, periyodik fiyat/stok tarama görevleri (Celery Beat).
+* **[Faz 5: Akıllı Tarayıcı Eklentisi (Chrome Extension - Manifest V3)](faz-5.md)**
+  * *Kapsam:* 4 platformun ürün/ilan sayfalarına otomatik "Takip Et" butonu enjeksiyonu, hızlı kural belirleme popup arayüzü.
+* **[Faz 6: Web Kontrol Paneli (Dashboard) ve Fiyat Geçmişi Grafikleri](faz-6.md)**
+  * *Kapsam:* Next.js tabanlı yönetim paneli, takip edilen ürünler listesi, interaktif fiyat değişim grafikleri ve UX iyileştirmeleri.
+* **[Faz 7: Çok Kanallı Bildirim Motoru, Testler ve Yayına Alma](faz-7.md)**
+  * *Kapsam:* Telegram Bot, Web Push ve E-posta bildirimleri, uçtan uca testler ve üretim ortamı (Deployment) hazırlığı.
+
+---
+
+## 🔄 GitHub Geliştirme ve Versiyon Kontrol Standartları
+
+Proje ilk günden itibaren GitHub üzerinde profesyonel standartlarla yürütülecektir:
+
+* **Branch Stratejisi:** `main` (kararlı üretim dalı), `develop` (geliştirme dalı), `feature/faz-X-aciklama` (özellik dalları).
+* **Commit Kuralları (Conventional Commits):**
+  * `feat:` Yeni özellik eklendiğinde (ör. `feat(scraper): trendyol fiyat ayristirici eklendi`)
+  * `fix:` Hata düzeltmelerinde (ör. `fix(extension): sahibinden buton konumlandirma duzeltildi`)
+  * `docs:` Dokümantasyon güncellemelerinde
+  * `chore:` Kurulum ve bağımlılık güncellemelerinde
+* **Pull Request (PR) ve Issue Takibi:** Her fazdaki TODO maddeleri GitHub Issues olarak açılacak, tamamlanan her faz `develop` dalına PR açılarak birleştirilecektir.
