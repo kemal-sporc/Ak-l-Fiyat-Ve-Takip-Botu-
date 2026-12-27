@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title %}{{ product.name }} - Fiyat Geçmişi{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+  <div>
+    <a href="/" class="text-xs text-indigo-400 hover:text-indigo-300 transition">&larr; Dashboard'a Dön</a>
+    <h1 class="text-xl sm:text-2xl font-bold text-white mt-2">{{ product.name }}</h1>
+    <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-400">
+      <span class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 font-medium">{{ product.platform | upper }}</span>
+      <span>Durum: <strong class="{{ 'text-emerald-400' if product.in_stock else 'text-rose-400' }}">{{ 'Stokta' if product.in_stock else 'Stok Dışı' }}</strong></span>
+      <a href="{{ product.url }}" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline">Orijinal Sayfaya Git &rarr;</a>
+    </div>
+  </div>
+  <button type="button"
+          onclick="checkProductNow({{ product.id }}, this)"
+          class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer">
+    Şimdi Kontrol Et
+  </button>
+</div>
+
+<!-- Chart Card -->
+<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 mb-8">
+  <h2 class="text-base font-semibold text-white mb-4">Fiyat Geçmişi Grafiği</h2>
+  {% if history %}
+  <div class="relative h-72 w-full">
+    <canvas id="priceChart"></canvas>
+  </div>
+  {% else %}
+  <p class="text-sm text-slate-400 py-8 text-center">Henüz fiyat geçmişi kaydı bulunmuyor.</p>
+  {% endif %}
+</section>
+
+<!-- History Table -->
+<section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-800">
+    <h2 class="text-base font-semibold text-white">Kayıt Geçmişi ({{ history | length }})</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-950/60 text-xs uppercase text-slate-400">
+        <tr>
+          <th class="px-6 py-3">Tarih (UTC)</th>
+          <th class="px-6 py-3">Fiyat</th>
+          <th class="px-6 py-3">Stok Durumu</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800/70">
+        {% for row in history | reverse %}
+        <tr class="hover:bg-slate-800/30">
+          <td class="px-6 py-3.5 text-slate-300">{{ row.recorded_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+          <td class="px-6 py-3.5 font-semibold text-white">
+            {% if row.price is not none %}
+              {{ "{:,.2f}".format(row.price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+            {% else %}
+              -
+            {% endif %}
+          </td>
+          <td class="px-6 py-3.5">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium {{ 'bg-emerald-500/15 text-emerald-300' if row.in_stock else 'bg-rose-500/15 text-rose-300' }}">
+              {{ 'Stokta' if row.in_stock else 'Stok Dışı' }}
+            </span>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="3" class="px-6 py-8 text-center text-slate-500">Kayıt bulunamadı.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if history %}
+<script>
+  const labels = [
+    {% for row in history %}
+      "{{ row.recorded_at.strftime('%d.%m %H:%M') }}",
+    {% endfor %}
+  ];
+  const prices = [
+    {% for row in history %}
+      {{ row.price if row.price is not none else 'null' }},
+    {% endfor %}
+  ];
+
+  const ctx = document.getElementById("priceChart").getContext("2d");
+  new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label: "Fiyat (TL)",
+        data: prices,
+        borderColor: "#818cf8",
+        backgroundColor: "rgba(99, 102, 241, 0.15)",
+        borderWidth: 2.5,
+        pointRadius: 4,
+        pointBackgroundColor: "#6366f1",
+        fill: true,
+        tension: 0.25,
+        spanGaps: true
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          labels: { color: "#cbd5e1" }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: "#94a3b8" },
+          grid: { color: "rgba(148, 163, 184, 0.1)" }
+        },
+        y: {
+          ticks: { color: "#94a3b8" },
+          grid: { color: "rgba(148, 163, 184, 0.1)" }
+        }
+      }
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

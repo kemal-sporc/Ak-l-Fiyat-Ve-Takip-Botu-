@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Ayarlar - Akıllı Fiyat ve Stok Takip Botu{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-2xl font-bold text-white tracking-tight">Sistem Ayarları ve Bildirimler</h1>
+  <p class="text-sm text-slate-400 mt-1">Zamanlayıcı periyodu ve `.env` yapılandırma durumunu buradan görüntüleyebilirsiniz.</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <!-- Scheduler & DB Card -->
+  <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+    <h2 class="text-base font-semibold text-white">Zamanlayıcı ve Veritabanı</h2>
+    <div class="space-y-3 text-sm">
+      <div class="flex items-center justify-between py-2 border-b border-slate-800/80">
+        <span class="text-slate-400">Kontrol Periyodu</span>
+        <span class="font-semibold text-indigo-400">Her {{ check_interval }} dakikada bir</span>
+      </div>
+      <div class="flex items-center justify-between py-2 border-b border-slate-800/80">
+        <span class="text-slate-400">Veritabanı Bağlantısı</span>
+        <span class="font-mono text-xs text-slate-300">{{ database_url }}</span>
+      </div>
+    </div>
+    <p class="text-xs text-slate-500">
+      Bu değerleri değiştirmek için proje kök dizinindeki <code class="text-slate-300">.env</code> dosyasını güncelleyip uygulamayı yeniden başlatın.
+    </p>
+  </section>
+
+  <!-- Telegram Card -->
+  <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-base font-semibold text-white">Telegram Bildirim Durumu</h2>
+      <span class="px-2.5 py-0.5 rounded-full text-xs font-medium {{ 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' if telegram_configured else 'bg-amber-500/15 text-amber-300 border border-amber-500/30' }}">
+        {{ 'Yapılandırıldı' if telegram_configured else 'Eksik Ayar' }}
+      </span>
+    </div>
+
+    <div class="space-y-3 text-sm">
+      <div class="flex items-center justify-between py-2 border-b border-slate-800/80">
+        <span class="text-slate-400">TELEGRAM_BOT_TOKEN</span>
+        <span class="{{ 'text-emerald-400' if has_token else 'text-rose-400' }} font-medium">
+          {{ 'Tanımlı' if has_token else 'Eksik' }}
+        </span>
+      </div>
+      <div class="flex items-center justify-between py-2 border-b border-slate-800/80">
+        <span class="text-slate-400">TELEGRAM_CHAT_ID</span>
+        <span class="{{ 'text-emerald-400' if has_chat_id else 'text-rose-400' }} font-medium">
+          {{ 'Tanımlı' if has_chat_id else 'Eksik' }}
+        </span>
+      </div>
+    </div>
+
+    <div class="pt-2">
+      <button type="button"
+              onclick="sendTelegramTest(this)"
+              class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer">
+        Telegram Test Mesajı Gönder
+      </button>
+    </div>
+  </section>
+</div>
+{% endblock %}

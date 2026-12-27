@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Akıllı Fiyat ve Stok Takip Botu{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased">
+  <!-- Navbar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-900/90 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3 group">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 font-bold text-lg group-hover:bg-indigo-600/30 transition">
+          ₺
+        </div>
+        <div>
+          <span class="font-semibold text-white tracking-tight block leading-tight">Akıllı Fiyat Botu</span>
+          <span class="text-xs text-slate-400 hidden sm:block">Bartın MYO Final Projesi</span>
+        </div>
+      </a>
+
+      <nav class="flex items-center gap-2">
+        <a href="/"
+           class="px-3.5 py-2 rounded-lg text-sm font-medium transition {{ 'bg-indigo-600 text-white' if active_page == 'dashboard' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+          Dashboard
+        </a>
+        <a href="/settings"
+           class="px-3.5 py-2 rounded-lg text-sm font-medium transition {{ 'bg-indigo-600 text-white' if active_page == 'settings' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+          Ayarlar
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/70 py-5 text-center text-xs text-slate-500">
+    Akıllı Fiyat ve Stok Takip Botu &middot; Trendyol, Hepsiburada, Amazon Türkiye, Sahibinden
+  </footer>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script src="/static/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

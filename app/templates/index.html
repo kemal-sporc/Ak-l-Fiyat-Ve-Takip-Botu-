@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Akıllı Fiyat ve Stok Takip Botu{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+  <div>
+    <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Fiyat &amp; Stok Takip Paneli</h1>
+    <p class="text-sm text-slate-400 mt-1">Trendyol, Hepsiburada, Amazon Türkiye ve Sahibinden ürünlerini tek merkezden izleyin.</p>
+  </div>
+  <button id="open-add-modal-btn"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm shadow-lg shadow-indigo-600/20 transition cursor-pointer">
+    <span>+</span>
+    <span>Yeni Ürün Ekle</span>
+  </button>
+</div>
+
+<!-- Summary Stats -->
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Toplam Ürün</p>
+    <p class="text-3xl font-bold text-white mt-2">{{ stats.total }}</p>
+  </div>
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Aktif Takip</p>
+    <p class="text-3xl font-bold text-indigo-400 mt-2">{{ stats.active }}</p>
+  </div>
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Hedef Altındakiler</p>
+    <p class="text-3xl font-bold text-emerald-400 mt-2">{{ stats.below_target }}</p>
+  </div>
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Stoktakiler</p>
+    <p class="text-3xl font-bold text-amber-400 mt-2">{{ stats.in_stock }}</p>
+  </div>
+</section>
+
+<!-- Platform Filters -->
+<section class="flex flex-wrap items-center gap-2 mb-6" id="platform-filters">
+  <button type="button" data-platform="all"
+          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white transition cursor-pointer">
+    Tümü
+  </button>
+  <button type="button" data-platform="trendyol"
+          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+    Trendyol
+  </button>
+  <button type="button" data-platform="hepsiburada"
+          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+    Hepsiburada
+  </button>
+  <button type="button" data-platform="amazon"
+          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+    Amazon
+  </button>
+  <button type="button" data-platform="sahibinden"
+          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+    Sahibinden
+  </button>
+</section>
+
+<!-- Product Grid -->
+{% if products %}
+<section id="product-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+  {% for product in products %}
+  {% set badge_colors = {
+    'trendyol': 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+    'hepsiburada': 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    'amazon': 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+    'sahibinden': 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30'
+  } %}
+  {% set is_below_target = product.current_price is not none and product.target_price is not none and product.current_price <= product.target_price %}
+  <article class="product-card bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-slate-700 transition"
+           data-platform="{{ product.platform }}"
+           data-product-id="{{ product.id }}">
+    <div>
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border {{ badge_colors.get(product.platform, 'bg-slate-800 text-slate-300 border-slate-700') }}">
+          {{ product.platform | upper }}
+        </span>
+        <div class="flex items-center gap-2">
+          {% if is_below_target %}
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            Hedef Altında
+          </span>
+          {% endif %}
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium {{ 'bg-emerald-500/10 text-emerald-400' if product.in_stock else 'bg-rose-500/15 text-rose-300' }}">
+            {{ 'Stokta' if product.in_stock else 'Stok Dışı' }}
+          </span>
+        </div>
+      </div>
+
+      <div class="flex gap-3.5 items-start">
+        {% if product.image_url %}
+        <img src="{{ product.image_url }}" alt="{{ product.name }}"
+             class="w-16 h-16 rounded-xl object-cover bg-slate-800 border border-slate-800 shrink-0" />
+        {% else %}
+        <div class="w-16 h-16 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-500 text-xs shrink-0">
+          Görsel Yok
+        </div>
+        {% endif %}
+        <div class="min-w-0 flex-1">
+          <a href="/products/{{ product.id }}"
+             class="text-sm font-semibold text-white hover:text-indigo-400 transition line-clamp-2 leading-snug">
+            {{ product.name }}
+          </a>
+          <a href="{{ product.url }}" target="_blank" rel="noopener noreferrer"
+             class="text-xs text-slate-400 hover:text-slate-300 mt-1 inline-block truncate max-w-full">
+            Ürüne Git &rarr;
+          </a>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-800/80">
+        <div>
+          <span class="text-[11px] text-slate-400 block">Güncel Fiyat</span>
+          <span class="text-lg font-bold text-white">
+            {% if product.current_price is not none %}
+              {{ "{:,.2f}".format(product.current_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+            {% else %}
+              <span class="text-sm text-slate-500 font-normal">Henüz alınamadı</span>
+            {% endif %}
+          </span>
+        </div>
+        <div>
+          <span class="text-[11px] text-slate-400 block">Hedef Fiyat</span>
+          <span class="text-lg font-bold text-indigo-400">
+            {% if product.target_price is not none %}
+              {{ "{:,.2f}".format(product.target_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+            {% else %}
+              <span class="text-sm text-slate-500 font-normal">Belirlenmedi</span>
+            {% endif %}
+          </span>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-slate-500 mt-2">
+        Son Kontrol:
+        {% if product.last_checked %}
+          {{ product.last_checked.strftime('%d.%m.%Y %H:%M') }} UTC
+        {% else %}
+          Henüz kontrol edilmedi
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/60">
+      <button type="button"
+              onclick="checkProductNow({{ product.id }}, this)"
+              class="flex-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer">
+        Şimdi Kontrol Et
+      </button>
+      <button type="button"
+              onclick="openEditTargetModal({{ product.id }}, {{ product.target_price if product.target_price is not none else 'null' }}, '{{ product.name | e }}')"
+              class="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 text-xs font-medium transition cursor-pointer">
+        Hedef Fiyat Düzenle
+      </button>
+      <a href="/products/{{ product.id }}"
+         class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
+        Grafik
+      </a>
+      <button type="button"
+              onclick="deleteProduct({{ product.id }}, this)"
+              class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-medium transition cursor-pointer">
+        Sil
+      </button>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="bg-slate-900 border border-slate-800 border-dashed rounded-2xl p-12 text-center">
+  <p class="text-slate-300 font-medium">Henüz takip edilen ürün bulunmuyor.</p>
+  <p class="text-slate-500 text-sm mt-1">Sağ üstteki "Yeni Ürün Ekle" butonunu kullanarak ilk ürününüzü ekleyin.</p>
+</div>
+{% endif %}
+
+<!-- Add Product Modal -->
+<div id="add-product-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-semibold text-white">Yeni Ürün Takibi Ekle</h2>
+      <button type="button" id="close-add-modal-btn" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+    </div>
+    <form id="add-product-form" class="space-y-4">
+      <div>
+        <label for="product-url" class="block text-xs font-medium text-slate-300 mb-1.5">Ürün / İlan URL'si *</label>
+        <input id="product-url" name="url" type="url" required
+               placeholder="https://www.trendyol.com/..."
+               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+      </div>
+      <div>
+        <label for="product-target-price" class="block text-xs font-medium text-slate-300 mb-1.5">Hedef Fiyat (TL - Opsiyonel)</label>
+        <input id="product-target-price" name="target_price" type="number" step="0.01" min="0.01"
+               placeholder="Örn: 1499.90"
+               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" id="cancel-add-modal-btn"
+                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition cursor-pointer">
+          İptal
+        </button>
+        <button type="submit" id="submit-add-btn"
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer disabled:opacity-50">
+          Takibe Al
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Target Price Modal -->
+<div id="edit-target-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-semibold text-white">Hedef Fiyatı Düzenle</h2>
+      <button type="button" id="close-edit-modal-btn" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+    </div>
+    <p id="edit-product-name" class="text-xs text-slate-400 mb-4 line-clamp-2"></p>
+    <form id="edit-target-form" class="space-y-4">
+      <input type="hidden" id="edit-product-id" />
+      <div>
+        <label for="edit-target-input" class="block text-xs font-medium text-slate-300 mb-1.5">Yeni Hedef Fiyat (TL)</label>
+        <input id="edit-target-input" type="number" step="0.01" min="0.01"
+               placeholder="Boş bırakırsanız hedef fiyat kaldırılır"
+               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" id="cancel-edit-modal-btn"
+                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition cursor-pointer">
+          İptal
+        </button>
+        <button type="submit" id="submit-edit-btn"
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer">
+          Kaydet
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

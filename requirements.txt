@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+playwright
+beautifulsoup4
+httpx
+apscheduler
+sqlalchemy
+python-dotenv
+jinja2
+pydantic
+pytest
