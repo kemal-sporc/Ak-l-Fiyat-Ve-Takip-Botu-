@@ -1,208 +1,559 @@
 {% extends "base.html" %}
 
 {% block title %}Dashboard - Akıllı Fiyat ve Stok Takip Botu{% endblock %}
+{% block page_title %}Fiyat Takip Portalı{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
 
 {% block content %}
-<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-  <div>
-    <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Fiyat &amp; Stok Takip Paneli</h1>
-    <p class="text-sm text-slate-400 mt-1">Trendyol, Hepsiburada, Amazon Türkiye ve Sahibinden ürünlerini tek merkezden izleyin.</p>
+<!-- Top Pill Filter Tabs & Sort Toolbar -->
+<section class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-3.5 mb-6 shadow-xs dark:shadow-none flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+  <!-- Horizontal Pill Platform Filter Tabs -->
+  <div class="flex flex-wrap items-center gap-2" id="platform-filters">
+    <button type="button" data-platform="all"
+            class="filter-btn px-4 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white shadow-xs shadow-indigo-600/20 transition cursor-pointer">
+      Tümü
+    </button>
+    <button type="button" data-platform="trendyol"
+            class="filter-btn px-4 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white transition cursor-pointer">
+      Trendyol
+    </button>
+    <button type="button" data-platform="hepsiburada"
+            class="filter-btn px-4 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white transition cursor-pointer">
+      Hepsiburada
+    </button>
+    <button type="button" data-platform="amazon"
+            class="filter-btn px-4 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white transition cursor-pointer">
+      Amazon
+    </button>
+    <button type="button" data-platform="sahibinden"
+            class="filter-btn px-4 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white transition cursor-pointer">
+      Sahibinden
+    </button>
   </div>
-  <button id="open-add-modal-btn"
-          type="button"
-          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm shadow-lg shadow-indigo-600/20 transition cursor-pointer">
-    <span>+</span>
-    <span>Yeni Ürün Ekle</span>
-  </button>
-</div>
 
-<!-- Summary Stats -->
-<section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Toplam Ürün</p>
-    <p class="text-3xl font-bold text-white mt-2">{{ stats.total }}</p>
-  </div>
-  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Aktif Takip</p>
-    <p class="text-3xl font-bold text-indigo-400 mt-2">{{ stats.active }}</p>
-  </div>
-  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Hedef Altındakiler</p>
-    <p class="text-3xl font-bold text-emerald-400 mt-2">{{ stats.below_target }}</p>
-  </div>
-  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-    <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Stoktakiler</p>
-    <p class="text-3xl font-bold text-amber-400 mt-2">{{ stats.in_stock }}</p>
+  <!-- Search (Mobile/Inline) & Sort Dropdown -->
+  <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+    <div class="relative flex-1 sm:w-56 md:hidden">
+      <svg class="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+      </svg>
+      <input id="product-search-input"
+             type="search"
+             placeholder="Ürün adına göre ara..."
+             class="w-full pl-9 pr-3 py-1.5 rounded-full bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
+    </div>
+
+    <div class="flex items-center gap-2">
+      <span id="active-view-pill" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/25">
+        <span id="active-view-label"></span>
+        <button type="button" id="reset-view-btn" class="hover:text-indigo-900 dark:hover:text-white cursor-pointer" title="Filtreyi Temizle">&times;</button>
+      </span>
+
+      <div class="relative flex-1 sm:flex-initial">
+        <select id="product-sort-select"
+                aria-label="Sıralama"
+                class="w-full sm:w-auto appearance-none pl-3.5 pr-8 py-1.5 rounded-full bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-xs font-medium text-slate-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition cursor-pointer">
+          <option value="newest">En Yeni</option>
+          <option value="cheapest">En Ucuz</option>
+          <option value="closest_target">Hedefe En Yakın</option>
+        </select>
+        <svg class="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </div>
+    </div>
   </div>
 </section>
 
-<!-- Platform Filters -->
-<section class="flex flex-wrap items-center gap-2 mb-6" id="platform-filters">
-  <button type="button" data-platform="all"
-          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white transition cursor-pointer">
-    Tümü
-  </button>
-  <button type="button" data-platform="trendyol"
-          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
-    Trendyol
-  </button>
-  <button type="button" data-platform="hepsiburada"
-          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
-    Hepsiburada
-  </button>
-  <button type="button" data-platform="amazon"
-          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
-    Amazon
-  </button>
-  <button type="button" data-platform="sahibinden"
-          class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
-    Sahibinden
-  </button>
+<!-- Summary KPI Cards -->
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+  <!-- Toplam Ürün -->
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 shadow-xs dark:shadow-none transition-colors">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">Toplam Ürün</p>
+      <span class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700/70 text-slate-600 dark:text-zinc-300 flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+      </span>
+    </div>
+    <p class="text-3xl font-bold text-slate-900 dark:text-zinc-50 mt-3 tabular-nums tracking-tight">{{ stats.total }}</p>
+  </div>
+
+  <!-- Aktif Takip -->
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 shadow-xs dark:shadow-none transition-colors">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">Aktif Takip</p>
+      <span class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      </span>
+    </div>
+    <p class="text-3xl font-bold text-indigo-600 dark:text-indigo-400 mt-3 tabular-nums tracking-tight">{{ stats.active }}</p>
+  </div>
+
+  <!-- Hedef Altındakiler -->
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 shadow-xs dark:shadow-none transition-colors">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">Hedef Altındakiler</p>
+      <span class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+        </svg>
+      </span>
+    </div>
+    <p class="text-3xl font-bold text-emerald-600 dark:text-emerald-400 mt-3 tabular-nums tracking-tight">{{ stats.below_target }}</p>
+  </div>
+
+  <!-- Stoktakiler -->
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 shadow-xs dark:shadow-none transition-colors">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">Stoktakiler</p>
+      <span class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </span>
+    </div>
+    <p class="text-3xl font-bold text-amber-600 dark:text-amber-400 mt-3 tabular-nums tracking-tight">{{ stats.in_stock }}</p>
+  </div>
 </section>
 
 <!-- Product Grid -->
+<div id="products"></div>
 {% if products %}
-<section id="product-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+<section id="product-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-8">
   {% for product in products %}
   {% set badge_colors = {
-    'trendyol': 'bg-orange-500/15 text-orange-300 border-orange-500/30',
-    'hepsiburada': 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    'amazon': 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-    'sahibinden': 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30'
+    'trendyol': 'bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-500/10 dark:text-orange-300 dark:border-orange-500/25',
+    'hepsiburada': 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25',
+    'amazon': 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/25',
+    'sahibinden': 'bg-yellow-50 text-yellow-700 border-yellow-200/80 dark:bg-yellow-500/10 dark:text-yellow-300 dark:border-yellow-500/25'
   } %}
   {% set is_below_target = product.current_price is not none and product.target_price is not none and product.current_price <= product.target_price %}
-  <article class="product-card bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-slate-700 transition"
+  {% set product_offers = offers_by_product.get(product.id, []) %}
+  {% if product.current_price is not none and product.target_price is not none and product.target_price > 0 %}
+    {% set target_diff_ratio = (product.current_price - product.target_price) / product.target_price %}
+  {% else %}
+    {% set target_diff_ratio = 999999 %}
+  {% endif %}
+  <article class="product-card group bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs dark:shadow-none transition-all duration-200"
            data-platform="{{ product.platform }}"
-           data-product-id="{{ product.id }}">
+           data-product-id="{{ product.id }}"
+           data-name="{{ product.name | lower }}"
+           data-price="{{ product.current_price if product.current_price is not none else 999999999 }}"
+           data-target-diff="{{ target_diff_ratio }}"
+           data-below-target="{{ 'true' if is_below_target else 'false' }}"
+           data-has-offers="{{ 'true' if product_offers else 'false' }}"
+           data-created="{{ loop.index0 }}">
     <div>
-      <div class="flex items-start justify-between gap-3 mb-3">
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border {{ badge_colors.get(product.platform, 'bg-slate-800 text-slate-300 border-slate-700') }}">
+      <!-- Top Row: Platform & Status Badges -->
+      <div class="flex items-center justify-between gap-2 mb-3.5">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide border {{ badge_colors.get(product.platform, 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700') }}">
           {{ product.platform | upper }}
         </span>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5">
           {% if is_below_target %}
-          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
             Hedef Altında
           </span>
           {% endif %}
-          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium {{ 'bg-emerald-500/10 text-emerald-400' if product.in_stock else 'bg-rose-500/15 text-rose-300' }}">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border {{ 'bg-emerald-50/70 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20' if product.in_stock else 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/25' }}">
             {{ 'Stokta' if product.in_stock else 'Stok Dışı' }}
           </span>
         </div>
       </div>
 
+      <!-- Product Image & Title -->
       <div class="flex gap-3.5 items-start">
         {% if product.image_url %}
-        <img src="{{ product.image_url }}" alt="{{ product.name }}"
-             class="w-16 h-16 rounded-xl object-cover bg-slate-800 border border-slate-800 shrink-0" />
+        <div class="w-16 h-16 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 p-1 shrink-0 overflow-hidden flex items-center justify-center">
+          <img src="{{ product.image_url }}" alt="{{ product.name }}" class="w-full h-full object-contain rounded-lg" />
+        </div>
         {% else %}
-        <div class="w-16 h-16 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-500 text-xs shrink-0">
-          Görsel Yok
+        <div class="w-16 h-16 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 flex items-center justify-center text-slate-400 dark:text-zinc-600 shrink-0">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
         </div>
         {% endif %}
         <div class="min-w-0 flex-1">
           <a href="/products/{{ product.id }}"
-             class="text-sm font-semibold text-white hover:text-indigo-400 transition line-clamp-2 leading-snug">
+             class="text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400 transition line-clamp-2 leading-snug">
             {{ product.name }}
           </a>
           <a href="{{ product.url }}" target="_blank" rel="noopener noreferrer"
-             class="text-xs text-slate-400 hover:text-slate-300 mt-1 inline-block truncate max-w-full">
-            Ürüne Git &rarr;
+             class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 mt-1.5 transition">
+            <span>Ürüne Git</span>
+            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
           </a>
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-800/80">
-        <div>
-          <span class="text-[11px] text-slate-400 block">Güncel Fiyat</span>
-          <span class="text-lg font-bold text-white">
-            {% if product.current_price is not none %}
-              {{ "{:,.2f}".format(product.current_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
-            {% else %}
-              <span class="text-sm text-slate-500 font-normal">Henüz alınamadı</span>
-            {% endif %}
-          </span>
+      <!-- Price Comparison & Target Progress Bar -->
+      <div class="mt-4 pt-4 border-t border-slate-100 dark:border-zinc-800/80">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <span class="text-[11px] font-medium text-slate-500 dark:text-zinc-400 block">Güncel Fiyat</span>
+            <span class="text-xl font-bold text-slate-900 dark:text-zinc-50 tabular-nums tracking-tight">
+              {% if product.current_price is not none %}
+                {{ "{:,.2f}".format(product.current_price).replace(",", "X").replace(".", ",").replace("X", ".") }} <span class="text-xs font-semibold text-slate-500 dark:text-zinc-400">TL</span>
+              {% else %}
+                <span class="text-xs text-slate-400 dark:text-zinc-500 font-normal">Henüz alınamadı</span>
+              {% endif %}
+            </span>
+          </div>
+          <div class="text-right">
+            <span class="text-[11px] font-medium text-slate-500 dark:text-zinc-400 block">Hedef Fiyat</span>
+            <span class="text-xl font-bold text-indigo-600 dark:text-indigo-400 tabular-nums tracking-tight">
+              {% if product.target_price is not none %}
+                {{ "{:,.2f}".format(product.target_price).replace(",", "X").replace(".", ",").replace("X", ".") }} <span class="text-xs font-semibold text-indigo-500/70 dark:text-indigo-400/70">TL</span>
+              {% else %}
+                <span class="text-xs text-slate-400 dark:text-zinc-500 font-normal">Belirlenmedi</span>
+              {% endif %}
+            </span>
+          </div>
         </div>
-        <div>
-          <span class="text-[11px] text-slate-400 block">Hedef Fiyat</span>
-          <span class="text-lg font-bold text-indigo-400">
-            {% if product.target_price is not none %}
-              {{ "{:,.2f}".format(product.target_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
-            {% else %}
-              <span class="text-sm text-slate-500 font-normal">Belirlenmedi</span>
-            {% endif %}
-          </span>
-        </div>
+
+        {% if product.current_price is not none and product.target_price is not none and product.target_price > 0 and product.current_price > 0 %}
+          {% if is_below_target %}
+            {% set bar_pct = 100 %}
+            {% set bar_color = 'bg-emerald-500' %}
+            {% set status_label = 'Hedef fiyata ulaşıldı' %}
+            {% set status_text_color = 'text-emerald-600 dark:text-emerald-400' %}
+          {% else %}
+            {% set raw_pct = ((product.target_price / product.current_price) * 100) | round(0) | int %}
+            {% set bar_pct = 8 if raw_pct < 8 else (96 if raw_pct > 96 else raw_pct) %}
+            {% set diff_pct = (((product.current_price - product.target_price) / product.target_price) * 100) | round(1) %}
+            {% set bar_color = 'bg-indigo-500' if diff_pct <= 15 else 'bg-amber-500' %}
+            {% set status_label = 'Hedefe %' ~ (diff_pct | string | replace('.', ',')) ~ ' uzak' %}
+            {% set status_text_color = 'text-slate-500 dark:text-zinc-400' %}
+          {% endif %}
+          <div class="mt-3">
+            <div class="flex items-center justify-between text-[11px] mb-1">
+              <span class="text-slate-400 dark:text-zinc-500">Hedef İlerlemesi</span>
+              <span class="font-medium tabular-nums {{ status_text_color }}">{{ status_label }}</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+              <div class="h-full rounded-full {{ bar_color }} transition-all duration-500" style="width: {{ bar_pct }}%"></div>
+            </div>
+          </div>
+        {% endif %}
+
+        <p class="text-[11px] text-slate-400 dark:text-zinc-500 mt-3 tabular-nums">
+          Son Kontrol:
+          {% if product.last_checked %}
+            {{ product.last_checked.strftime('%d.%m.%Y %H:%M') }} UTC
+          {% else %}
+            Henüz kontrol edilmedi
+          {% endif %}
+        </p>
       </div>
 
-      <p class="text-[11px] text-slate-500 mt-2">
-        Son Kontrol:
-        {% if product.last_checked %}
-          {{ product.last_checked.strftime('%d.%m.%Y %H:%M') }} UTC
-        {% else %}
-          Henüz kontrol edilmedi
-        {% endif %}
-      </p>
+      <!-- Integrated Cross-Platform Offers Mini Row -->
+      {% set found_platforms = product_offers | map(attribute='platform') | list %}
+      <div class="mt-3.5 pt-3.5 border-t border-slate-100 dark:border-zinc-800/80">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">Diğer Sitelerdeki Fiyatlar</p>
+        <div class="rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60 divide-y divide-slate-200/70 dark:divide-zinc-800/80 overflow-hidden">
+          {% for offer in product_offers %}
+          <div class="flex items-center justify-between gap-2 text-xs px-3 py-2 {{ 'bg-emerald-50/60 dark:bg-emerald-500/5' if offer.is_cheapest else '' }}">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-semibold text-slate-700 dark:text-zinc-300 uppercase text-[10px] tracking-wide">{{ offer.platform }}</span>
+              {% if offer.is_cheapest %}
+              <span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 text-[10px] font-semibold shrink-0">
+                En Uygun
+              </span>
+              {% elif offer.is_more_expensive %}
+              <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700 text-[10px] font-medium shrink-0">
+                Daha Pahalı
+              </span>
+              {% endif %}
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="font-semibold tabular-nums {{ 'text-emerald-600 dark:text-emerald-400' if offer.is_cheapest else 'text-slate-900 dark:text-zinc-100' }}">
+                {% if offer.price is not none %}
+                  {{ "{:,.2f}".format(offer.price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+                {% else %}
+                  -
+                {% endif %}
+              </span>
+              <a href="{{ offer.url }}" target="_blank" rel="noopener noreferrer"
+                 class="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 font-medium transition">
+                Git &rarr;
+              </a>
+            </div>
+          </div>
+          {% endfor %}
+          {% for plat in supported_platforms %}
+            {% if plat != product.platform and plat not in found_platforms %}
+            <div class="flex items-center justify-between gap-2 text-[11px] px-3 py-1.5 text-slate-400 dark:text-zinc-500 opacity-80"
+                 title="Bu siteden eşleşen ürün bulunamadı veya bot koruması nedeniyle erişim engellendi.">
+              <span class="font-semibold uppercase text-[10px] tracking-wide">{{ plat }}</span>
+              <span class="italic">Sonuç yok / Erişim engeli</span>
+            </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/60">
+    <!-- Aligned Icon Action Buttons -->
+    <div class="flex items-center gap-1.5 pt-3 border-t border-slate-100 dark:border-zinc-800/80">
       <button type="button"
               onclick="checkProductNow({{ product.id }}, this)"
-              class="flex-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer">
-        Şimdi Kontrol Et
+              title="Şimdi Kontrol Et"
+              class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 text-xs font-medium transition cursor-pointer">
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="truncate">Şimdi Kontrol Et</span>
       </button>
+
+      <button type="button"
+              onclick="compareProductNow({{ product.id }}, this)"
+              title="Diğer Sitelerde Ara"
+              class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/20 transition cursor-pointer"
+              aria-label="Karşılaştır">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+        </svg>
+      </button>
+
+      <button type="button"
+              onclick="sendProductTestNotification({{ product.id }}, this)"
+              title="Test Bildirimi Gönder"
+              class="p-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/70 dark:bg-sky-500/10 dark:hover:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/20 transition cursor-pointer"
+              aria-label="Test Bildirimi Gönder">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+        </svg>
+      </button>
+
       <button type="button"
               onclick="openEditTargetModal({{ product.id }}, {{ product.target_price if product.target_price is not none else 'null' }}, '{{ product.name | e }}')"
-              class="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 text-xs font-medium transition cursor-pointer">
-        Hedef Fiyat Düzenle
+              title="Hedef Fiyat"
+              aria-label="Hedef Fiyat"
+              class="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/20 transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+        </svg>
       </button>
-      <a href="/products/{{ product.id }}"
-         class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
-        Grafik
-      </a>
+
+      <button type="button"
+              onclick="openChartModal({{ product.id }}, '{{ product.name | e }}')"
+              title="Grafik"
+              aria-label="Grafik"
+              class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/70 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-zinc-700 transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+        </svg>
+      </button>
+
       <button type="button"
               onclick="deleteProduct({{ product.id }}, this)"
-              class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-medium transition cursor-pointer">
-        Sil
+              title="Sil"
+              aria-label="Sil"
+              class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/70 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-400 dark:border-rose-500/20 transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
       </button>
     </div>
   </article>
   {% endfor %}
 </section>
+
+<!-- Empty State for Search/Filter -->
+<div id="filter-empty-state" class="hidden bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 border-dashed rounded-2xl p-12 text-center mb-8">
+  <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-zinc-800 text-slate-400 dark:text-zinc-500 flex items-center justify-center mx-auto mb-3">
+    <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+    </svg>
+  </div>
+  <p class="text-slate-800 dark:text-zinc-200 font-semibold text-sm">Eşleşen ürün bulunamadı</p>
+  <p class="text-slate-500 dark:text-zinc-400 text-xs mt-1">Arama terimini veya seçili filtre sekmesini değiştirerek tekrar deneyin.</p>
+</div>
+
 {% else %}
-<div class="bg-slate-900 border border-slate-800 border-dashed rounded-2xl p-12 text-center">
-  <p class="text-slate-300 font-medium">Henüz takip edilen ürün bulunmuyor.</p>
-  <p class="text-slate-500 text-sm mt-1">Sağ üstteki "Yeni Ürün Ekle" butonunu kullanarak ilk ürününüzü ekleyin.</p>
+<!-- Empty State (No Products) -->
+<div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 border-dashed rounded-2xl p-14 text-center shadow-xs dark:shadow-none mb-8">
+  <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-4">
+    <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+  </div>
+  <p class="text-slate-900 dark:text-zinc-100 font-semibold text-base">Henüz takip edilen ürün bulunmuyor</p>
+  <p class="text-slate-500 dark:text-zinc-400 text-sm mt-1 max-w-md mx-auto">Sağ üstteki <span class="font-medium text-slate-700 dark:text-zinc-300">Yeni Ürün Ekle</span> butonunu kullanarak ilk ürününüzü takibe alın.</p>
 </div>
 {% endif %}
 
+<!-- Live Audit & Notification Log -->
+<section id="audit-log" class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs dark:shadow-none">
+  <div class="px-6 py-4 border-b border-slate-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <span class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+      </span>
+      <div>
+        <h2 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-zinc-50">Fiyat &amp; Bildirim Günlüğü</h2>
+        <p class="text-xs text-slate-500 dark:text-zinc-400">Son kontroller, fiyat değişimleri ve Telegram bildirim durumları</p>
+      </div>
+    </div>
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border {{ 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25' if telegram_configured else 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25' }}">
+      <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-500' if telegram_configured else 'bg-amber-500' }}"></span>
+      {{ 'Telegram Bildirimleri Aktif' if telegram_configured else 'Telegram Yapılandırılmadı' }}
+    </span>
+  </div>
+
+  {% if audit_logs %}
+  <div class="divide-y divide-slate-200/70 dark:divide-zinc-800/80">
+    {% for log in audit_logs %}
+    <div class="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/30 transition">
+      <div class="flex items-start sm:items-center gap-3 min-w-0">
+        {% if log.event_type == 'notification_ok' %}
+        <span class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-200/80 dark:border-sky-500/25 flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </span>
+        {% elif log.event_type == 'notification_error' %}
+        <span class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-500/25 flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86l-7.5 13A1 1 0 003.65 18h16.7a1 1 0 00.86-1.5l-7.5-13a1 1 0 00-1.72 0z" />
+          </svg>
+        </span>
+        {% elif log.event_type == 'drop' %}
+        <span class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-500/25 flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+          </svg>
+        </span>
+        {% elif log.event_type == 'increase' %}
+        <span class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-500/25 flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+          </svg>
+        </span>
+        {% else %}
+        <span class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border border-slate-200/80 dark:border-zinc-700 flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </span>
+        {% endif %}
+
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            {% if log.product_id %}
+            <a href="/products/{{ log.product_id }}" class="text-xs sm:text-sm font-medium text-slate-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-400 truncate max-w-xs sm:max-w-md transition">
+              {{ log.product_name }}
+            </a>
+            {% else %}
+            <span class="text-xs sm:text-sm font-medium text-slate-900 dark:text-zinc-100 truncate max-w-xs sm:max-w-md">
+              {{ log.product_name }}
+            </span>
+            {% endif %}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+              {{ log.platform }}
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+            {{ log.recorded_at.strftime('%d.%m.%Y %H:%M') }} UTC
+            &middot;
+            {% if log.event_type == 'notification_ok' %}
+              <span class="text-sky-600 dark:text-sky-400 font-medium">{{ log.reason or 'Telegram Bildirimi' }}</span>
+            {% elif log.event_type == 'notification_error' %}
+              <span class="text-rose-600 dark:text-rose-400 font-medium">{{ log.reason or 'Telegram Bildirimi' }} — {{ log.telegram_error }}</span>
+            {% elif log.event_type == 'drop' %}
+              <span class="text-emerald-600 dark:text-emerald-400 font-medium">Fiyat Düştü ({{ "{:,.2f}".format(log.diff_amount | abs).replace(",", "X").replace(".", ",").replace("X", ".") }} TL)</span>
+            {% elif log.event_type == 'increase' %}
+              <span class="text-rose-600 dark:text-rose-400 font-medium">Fiyat Arttı (+{{ "{:,.2f}".format(log.diff_amount | abs).replace(",", "X").replace(".", ",").replace("X", ".") }} TL)</span>
+            {% else %}
+              <span>Periyodik Kontrol</span>
+            {% endif %}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-10 sm:pl-0">
+        <span class="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100 tabular-nums">
+          {% if log.price is not none %}
+            {{ "{:,.2f}".format(log.price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+          {% else %}
+            -
+          {% endif %}
+        </span>
+        {% if log.event_type == 'notification_error' %}
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/25">
+          Telegram Hatası
+        </span>
+        {% elif log.telegram_sent %}
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200/80 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/25">
+          Telegram Gönderildi
+        </span>
+        {% elif log.is_below_target %}
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/25">
+          Hedef Altında
+        </span>
+        {% else %}
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
+          Kayıtlı
+        </span>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="px-6 py-10 text-center text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
+    Henüz denetim veya fiyat kontrol kaydı bulunmuyor. Ürün eklendikçe kontroller burada listelenecektir.
+  </div>
+  {% endif %}
+</section>
+
 <!-- Add Product Modal -->
-<div id="add-product-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-  <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+<div id="add-product-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm p-4">
+  <div class="modal-panel bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
     <div class="flex items-center justify-between mb-4">
-      <h2 class="text-lg font-semibold text-white">Yeni Ürün Takibi Ekle</h2>
-      <button type="button" id="close-add-modal-btn" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      <div>
+        <h2 class="text-base font-semibold text-slate-900 dark:text-zinc-50">Yeni Ürün Takibi Ekle</h2>
+        <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Desteklenen sitelerden bir ürün bağlantısı girin.</p>
+      </div>
+      <button type="button" id="close-add-modal-btn" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
     </div>
     <form id="add-product-form" class="space-y-4">
       <div>
-        <label for="product-url" class="block text-xs font-medium text-slate-300 mb-1.5">Ürün / İlan URL'si *</label>
+        <label for="product-url" class="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1.5">Ürün / İlan URL'si *</label>
         <input id="product-url" name="url" type="url" required
                placeholder="https://www.trendyol.com/..."
-               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-sm text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
       </div>
       <div>
-        <label for="product-target-price" class="block text-xs font-medium text-slate-300 mb-1.5">Hedef Fiyat (TL - Opsiyonel)</label>
+        <label for="product-target-price" class="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1.5">Hedef Fiyat (TL - Opsiyonel)</label>
         <input id="product-target-price" name="target_price" type="number" step="0.01" min="0.01"
                placeholder="Örn: 1499.90"
-               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-sm text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
       </div>
       <div class="flex items-center justify-end gap-2 pt-2">
         <button type="button" id="cancel-add-modal-btn"
-                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition cursor-pointer">
+                class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 text-sm font-medium transition cursor-pointer">
           İptal
         </button>
         <button type="submit" id="submit-add-btn"
-                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer disabled:opacity-50">
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium shadow-sm shadow-indigo-600/20 transition cursor-pointer disabled:opacity-50">
           Takibe Al
         </button>
       </div>
@@ -211,32 +562,91 @@
 </div>
 
 <!-- Edit Target Price Modal -->
-<div id="edit-target-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-  <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-    <div class="flex items-center justify-between mb-4">
-      <h2 class="text-lg font-semibold text-white">Hedef Fiyatı Düzenle</h2>
-      <button type="button" id="close-edit-modal-btn" class="text-slate-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+<div id="edit-target-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm p-4">
+  <div class="modal-panel bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-base font-semibold text-slate-900 dark:text-zinc-50">Hedef Fiyatı Düzenle</h2>
+      <button type="button" id="close-edit-modal-btn" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
     </div>
-    <p id="edit-product-name" class="text-xs text-slate-400 mb-4 line-clamp-2"></p>
+    <p id="edit-product-name" class="text-xs text-slate-500 dark:text-zinc-400 mb-4 line-clamp-2"></p>
     <form id="edit-target-form" class="space-y-4">
       <input type="hidden" id="edit-product-id" />
       <div>
-        <label for="edit-target-input" class="block text-xs font-medium text-slate-300 mb-1.5">Yeni Hedef Fiyat (TL)</label>
+        <label for="edit-target-input" class="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1.5">Yeni Hedef Fiyat (TL)</label>
         <input id="edit-target-input" type="number" step="0.01" min="0.01"
                placeholder="Boş bırakırsanız hedef fiyat kaldırılır"
-               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-sm text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
       </div>
       <div class="flex items-center justify-end gap-2 pt-2">
         <button type="button" id="cancel-edit-modal-btn"
-                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium transition cursor-pointer">
+                class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 text-sm font-medium transition cursor-pointer">
           İptal
         </button>
         <button type="submit" id="submit-edit-btn"
-                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer">
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium shadow-sm shadow-indigo-600/20 transition cursor-pointer">
           Kaydet
         </button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Chart & Price Change Timeline Modal -->
+<div id="chart-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm p-4">
+  <div class="modal-panel bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] flex flex-col">
+    <div class="flex items-start justify-between gap-4 mb-4">
+      <div class="min-w-0">
+        <h2 class="text-base font-semibold text-slate-900 dark:text-zinc-50">Grafik &amp; Fiyat Değişim Zaman Çizelgesi</h2>
+        <p id="chart-modal-product-name" class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 truncate"></p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a id="chart-modal-detail-link" href="#"
+           class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 text-xs font-medium transition">
+          Detay Sayfası &rarr;
+        </a>
+        <button type="button" id="close-chart-modal-btn" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="overflow-y-auto space-y-5 pr-1">
+      <!-- Mini Stats -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 p-3">
+          <span class="text-[11px] text-slate-500 dark:text-zinc-400 block">En Düşük</span>
+          <span id="chart-stat-min" class="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">-</span>
+        </div>
+        <div class="rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 p-3">
+          <span class="text-[11px] text-slate-500 dark:text-zinc-400 block">Ortalama</span>
+          <span id="chart-stat-avg" class="text-sm font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">-</span>
+        </div>
+        <div class="rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 p-3">
+          <span class="text-[11px] text-slate-500 dark:text-zinc-400 block">En Yüksek</span>
+          <span id="chart-stat-max" class="text-sm font-bold text-rose-600 dark:text-rose-400 tabular-nums">-</span>
+        </div>
+      </div>
+
+      <!-- Chart Canvas -->
+      <div class="relative h-56 w-full rounded-xl bg-slate-50/70 dark:bg-zinc-950/70 border border-slate-200/80 dark:border-zinc-800 p-3">
+        <canvas id="modalPriceChart"></canvas>
+        <p id="chart-modal-empty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-slate-500 dark:text-zinc-400">
+          Henüz fiyat geçmişi kaydı bulunmuyor.
+        </p>
+      </div>
+
+      <!-- Timeline -->
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2">Fiyat Değişim Zaman Çizelgesi</h3>
+        <div id="chart-modal-timeline" class="space-y-2 max-h-44 overflow-y-auto"></div>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

@@ -4,64 +4,253 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}Akıllı Fiyat ve Stok Takip Botu{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          colors: {
-            slate: {
-              950: '#090d16',
-            }
-          }
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+          },
         }
       }
-    }
+    };
   </script>
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
   {% block head_extra %}{% endblock %}
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased">
-  <!-- Navbar -->
-  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-900/90 backdrop-blur">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-      <a href="/" class="flex items-center gap-3 group">
-        <div class="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 font-bold text-lg group-hover:bg-indigo-600/30 transition">
-          ₺
-        </div>
-        <div>
-          <span class="font-semibold text-white tracking-tight block leading-tight">Akıllı Fiyat Botu</span>
-          <span class="text-xs text-slate-400 hidden sm:block">Bartın MYO Final Projesi</span>
-        </div>
-      </a>
+<body class="font-sans bg-slate-50 text-slate-900 dark:bg-[#09090B] dark:text-zinc-100 min-h-screen antialiased transition-colors duration-200 selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300">
+  {% set notif_count = stats.below_target if stats is defined and stats else 0 %}
+  {% set is_tg_ready = telegram_configured if telegram_configured is defined else true %}
 
-      <nav class="flex items-center gap-2">
-        <a href="/"
-           class="px-3.5 py-2 rounded-lg text-sm font-medium transition {{ 'bg-indigo-600 text-white' if active_page == 'dashboard' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-          Dashboard
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs hidden lg:hidden"></div>
+
+  <!-- Fixed Left Sidebar -->
+  <aside id="portal-sidebar"
+         class="fixed inset-y-0 left-0 z-50 w-64 min-h-screen bg-[#111827] dark:bg-[#0B0F19] text-slate-300 border-r border-slate-800/80 dark:border-zinc-800/80 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+    <div class="flex flex-col flex-1 overflow-y-auto">
+      <!-- Brand Header -->
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-800/80 dark:border-zinc-800/70 shrink-0">
+        <a href="/" class="flex items-center gap-3 group min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0 group-hover:scale-[1.03] transition-transform">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <span class="font-semibold text-sm text-white tracking-tight block truncate leading-tight">Akıllı Fiyat Botu</span>
+            <span class="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 tracking-wide">
+              Takip Portalı
+            </span>
+          </div>
         </a>
+        <button id="close-sidebar-btn" type="button" aria-label="Menüyü Kapat" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Vertical Navigation -->
+      <nav class="px-3 py-5 space-y-1 flex-1" aria-label="Ana Menü">
+        <p class="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Yönetim</p>
+
+        <a href="/"
+           data-sidebar-nav="dashboard"
+           class="sidebar-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition {{ 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25' if active_page == 'dashboard' else 'text-slate-300 hover:bg-slate-800/70 hover:text-white' }}">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+          </svg>
+          <span>Dashboard</span>
+        </a>
+
+        <a href="/#products"
+           data-sidebar-nav="all-products"
+           class="sidebar-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+          <span>Tüm Ürünler</span>
+        </a>
+
+        <a href="/#deals"
+           data-sidebar-nav="deals"
+           class="sidebar-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+          </svg>
+          <span class="truncate">Fırsatlar (Hedef Altında)</span>
+        </a>
+
+        <a href="/#cross-platform"
+           data-sidebar-nav="cross-platform"
+           class="sidebar-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          </svg>
+          <span>Çapraz Platform</span>
+        </a>
+
+        <div class="pt-4 pb-1.5">
+          <p class="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">İzleme &amp; Sistem</p>
+        </div>
+
+        <a href="/#audit-log"
+           data-sidebar-nav="history"
+           class="sidebar-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+          </svg>
+          <span>Fiyat Geçmişi</span>
+        </a>
+
+        <a href="/#audit-log"
+           data-sidebar-nav="notifications"
+           class="sidebar-nav-link flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/70 hover:text-white transition">
+          <span class="flex items-center gap-3 min-w-0">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <span class="truncate">Bildirimler</span>
+          </span>
+          <span id="sidebar-notif-badge"
+                class="px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0 {{ 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' if notif_count > 0 else 'bg-rose-500/20 text-rose-300 border border-rose-500/30' }}">
+            {{ notif_count }}
+          </span>
+        </a>
+
         <a href="/settings"
-           class="px-3.5 py-2 rounded-lg text-sm font-medium transition {{ 'bg-indigo-600 text-white' if active_page == 'settings' else 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-          Ayarlar
+           data-sidebar-nav="settings"
+           class="sidebar-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition {{ 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25' if active_page == 'settings' else 'text-slate-300 hover:bg-slate-800/70 hover:text-white' }}">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>Ayarlar</span>
         </a>
       </nav>
     </div>
-  </header>
 
-  <!-- Main Content -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    {% block content %}{% endblock %}
-  </main>
+    <!-- Bottom Compact System Status -->
+    <div class="p-4 border-t border-slate-800/80 dark:border-zinc-800/70 shrink-0">
+      <div class="rounded-xl bg-slate-800/50 dark:bg-zinc-900/70 border border-slate-700/60 dark:border-zinc-800 px-3 py-2.5 flex items-center gap-2.5">
+        <span class="relative flex h-2.5 w-2.5 shrink-0">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full {{ 'bg-emerald-400' if is_tg_ready else 'bg-amber-400' }} opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 {{ 'bg-emerald-500' if is_tg_ready else 'bg-amber-500' }}"></span>
+        </span>
+        <span class="text-xs font-medium text-slate-200 truncate">
+          Bot Aktif &middot; {{ 'Telegram Bağlı' if is_tg_ready else 'Telegram Beklemede' }}
+        </span>
+      </div>
+    </div>
+  </aside>
 
-  <!-- Footer -->
-  <footer class="border-t border-slate-800/70 py-5 text-center text-xs text-slate-500">
-    Akıllı Fiyat ve Stok Takip Botu &middot; Trendyol, Hepsiburada, Amazon Türkiye, Sahibinden
-  </footer>
+  <!-- Right Main Area -->
+  <div class="lg:pl-64 min-h-screen flex flex-col">
+    <!-- Slim Topbar -->
+    <header class="sticky top-0 z-30 h-16 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#09090B]/90 backdrop-blur-md">
+      <div class="h-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        <!-- Left: Mobile toggle + Active Page Title -->
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="open-sidebar-btn"
+                  type="button"
+                  aria-label="Menüyü Aç"
+                  class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 transition cursor-pointer">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <h2 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-zinc-50 tracking-tight truncate">
+              {% block page_title %}Fiyat Takip Portalı{% endblock %}
+            </h2>
+          </div>
+        </div>
+
+        <!-- Right: Quick Search + Theme Toggle + Bell + Primary Action -->
+        <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div class="relative hidden md:block w-56 lg:w-64">
+            <svg class="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="topbar-search-input"
+                   type="search"
+                   placeholder="Hızlı ürün ara..."
+                   class="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 text-xs sm:text-sm text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
+          </div>
+
+          <button id="theme-toggle-btn"
+                  type="button"
+                  aria-label="Tema Değiştir"
+                  title="Koyu / Açık Tema Değiştir"
+                  class="p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 border border-slate-200/70 dark:border-zinc-800 transition cursor-pointer">
+            <!-- Sun icon (shown in dark mode) -->
+            <svg class="w-4 h-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <!-- Moon icon (shown in light mode) -->
+            <svg class="w-4 h-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+
+          <a href="/#audit-log"
+             id="topbar-notif-btn"
+             aria-label="Bildirim Günlüğü"
+             title="Fiyat &amp; Bildirim Günlüğü"
+             class="relative p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 border border-slate-200/70 dark:border-zinc-800 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            {% if notif_count > 0 %}
+            <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#09090B]"></span>
+            {% endif %}
+          </a>
+
+          <button id="open-add-modal-btn"
+                  type="button"
+                  class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-medium text-xs sm:text-sm shadow-sm shadow-indigo-600/20 transition cursor-pointer">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span class="hidden sm:inline">Yeni Ürün Ekle</span>
+            <span class="sm:hidden">Ekle</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+      {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-200/80 dark:border-zinc-800/80 py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500 dark:text-zinc-500">
+      Akıllı Fiyat ve Stok Takip Botu &middot; Trendyol, Hepsiburada, Amazon Türkiye, Sahibinden
+    </footer>
+  </div>
 
   <!-- Toast Container -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=4"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

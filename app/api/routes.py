@@ -4,15 +4,26 @@ from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
-from app.database.models import PriceHistory, Product
+from app.database.models import (
+    CrossPlatformOffer,
+    NotificationLog,
+    PriceHistory,
+    Product,
+)
 from app.scrapers.manager import detect_platform, scrape_product
+from app.services.analytics_service import analyze_price_history
+from app.services.comparison_service import compare_product_prices, serialize_offers
 from app.services.scheduler import check_single_product
-from app.services.telegram_service import send_telegram_message
+from app.services.telegram_service import (
+    get_last_telegram_error,
+    send_price_alert,
+    send_telegram_message_detailed,
+)
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -54,6 +65,21 @@ class PriceHistoryResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class CrossPlatformOfferResponse(BaseModel):
+    id: int
+    product_id: int
+    platform: str
+    title: str
+    price: Optional[float]
+    url: str
+    last_checked_at: datetime
+    is_cheapest: bool = False
+    is_cheaper_than_main: bool = False
+    is_more_expensive: bool = False
+
+    model_config = {"from_attributes": True}
+
+
 def _fallback_name_from_url(url: str, platform: str) -> str:
     parsed = urlparse(url)
     slug = parsed.path.strip("/").split("/")[-1] if parsed.path else ""
@@ -81,7 +107,9 @@ def list_products(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_product(
-    payload: ProductCreate, db: Session = Depends(get_db)
+    payload: ProductCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ) -> ProductResponse:
     """Validate URL, perform initial scrape, and save the tracked product."""
     clean_url = payload.url.strip()
@@ -127,6 +155,8 @@ async def create_product(
         )
         db.add(history)
         db.commit()
+
+    background_tasks.add_task(compare_product_prices, product.id)
 
     response_data = ProductResponse.model_validate(product)
     if scraped.error:
@@ -211,18 +241,156 @@ def get_product_history(
     )
 
 
+@router.get(
+    "/products/{product_id}/offers",
+    response_model=list[CrossPlatformOfferResponse],
+)
+def get_product_offers(
+    product_id: int, db: Session = Depends(get_db)
+) -> list[dict]:
+    """Return saved cross-platform offers for a tracked product."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ürün bulunamadı.",
+        )
+
+    offers = (
+        db.query(CrossPlatformOffer)
+        .filter(CrossPlatformOffer.product_id == product_id)
+        .all()
+    )
+    return serialize_offers(offers, product_price=product.current_price)
+
+
+@router.post(
+    "/products/{product_id}/compare",
+    response_model=list[CrossPlatformOfferResponse],
+)
+async def compare_product_now(
+    product_id: int, db: Session = Depends(get_db)
+) -> list[dict]:
+    """Search other supported platforms for the product and save offers."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ürün bulunamadı.",
+        )
+
+    return await compare_product_prices(product_id, db=db)
+
+
+@router.get("/products/{product_id}/analytics")
+def get_product_analytics(
+    product_id: int, db: Session = Depends(get_db)
+) -> dict:
+    """Return price change intervals, min/max/avg stats, and drop trend window."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ürün bulunamadı.",
+        )
+
+    return analyze_price_history(product_id, db)
+
+
 @router.post("/telegram/test")
-async def test_telegram_notification() -> dict:
-    """Send a test notification via Telegram Bot API."""
-    sent = await send_telegram_message(
+async def test_telegram_notification(db: Session = Depends(get_db)) -> dict:
+    """Send a test notification via Telegram Bot API and log the result."""
+    sent, err = await send_telegram_message_detailed(
         "✅ <b>Akıllı Fiyat ve Stok Takip Botu</b>\nTelegram bildirim bağlantısı başarıyla doğrulandı!"
     )
+    db.add(
+        NotificationLog(
+            product_id=None,
+            product_name="Sistem Testi",
+            platform="telegram",
+            event_type="test",
+            reason="Genel Telegram Test Bildirimi",
+            success=sent,
+            error_message=err,
+        )
+    )
+    db.commit()
     if not sent:
         return {
             "ok": False,
-            "message": "Telegram mesajı gönderilemedi. .env içindeki TELEGRAM_BOT_TOKEN ve TELEGRAM_CHAT_ID değerlerini kontrol edin.",
+            "message": f"Telegram bildirimi gönderilmedi (sebep: {err})",
         }
     return {
         "ok": True,
-        "message": "Test mesajı Telegram'a başarıyla gönderildi.",
+        "message": "Telegram bildirimi gönderildi.",
+    }
+
+
+@router.post("/products/{product_id}/test-notification")
+async def test_product_notification(
+    product_id: int, db: Session = Depends(get_db)
+) -> dict:
+    """Send a test Telegram alert for a specific product and record it in NotificationLog."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ürün bulunamadı.",
+        )
+
+    cheapest_offer = (
+        db.query(CrossPlatformOffer)
+        .filter(
+            CrossPlatformOffer.product_id == product.id,
+            CrossPlatformOffer.price.isnot(None),
+        )
+        .order_by(CrossPlatformOffer.price.asc())
+        .first()
+    )
+    cheapest_info = None
+    if (
+        cheapest_offer
+        and cheapest_offer.price is not None
+        and product.current_price is not None
+        and cheapest_offer.price < product.current_price
+    ):
+        cheapest_info = {
+            "platform": cheapest_offer.platform,
+            "price": cheapest_offer.price,
+            "url": cheapest_offer.url,
+            "title": cheapest_offer.title,
+        }
+
+    sent = await send_price_alert(
+        product_name=product.name,
+        platform=product.platform,
+        old_price=product.current_price,
+        new_price=product.current_price,
+        url=product.url,
+        reason="Test Bildirimi",
+        cheapest_offer=cheapest_info,
+    )
+    err = None if sent else (get_last_telegram_error() or "Telegram bildirimi gönderilemedi.")
+
+    db.add(
+        NotificationLog(
+            product_id=product.id,
+            product_name=product.name,
+            platform=product.platform,
+            event_type="test",
+            reason="Manuel Test Bildirimi",
+            success=sent,
+            error_message=err,
+        )
+    )
+    db.commit()
+
+    if not sent:
+        return {
+            "ok": False,
+            "message": f"Telegram bildirimi gönderilmedi (sebep: {err})",
+        }
+    return {
+        "ok": True,
+        "message": "Telegram bildirimi gönderildi.",
     }

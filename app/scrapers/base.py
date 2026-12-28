@@ -10,22 +10,37 @@ from typing import Any, Optional
 import httpx
 from bs4 import BeautifulSoup
 
-USER_AGENTS = [
-    (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/131.0.0.0 Safari/537.36"
-    ),
-    (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) "
-        "Gecko/20100101 Firefox/133.0"
-    ),
-    (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/131.0.0.0 Safari/537.36"
-    ),
+CHROME_PROFILES = [
+    {
+        "user_agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "sec_ch_ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        "platform": '"Windows"',
+    },
+    {
+        "user_agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/132.0.0.0 Safari/537.36"
+        ),
+        "sec_ch_ua": '"Not A(Brand";v="8", "Chromium";v="132", "Google Chrome";v="132"',
+        "platform": '"Windows"',
+    },
+    {
+        "user_agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "sec_ch_ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        "platform": '"macOS"',
+    },
 ]
+
+USER_AGENTS = [profile["user_agent"] for profile in CHROME_PROFILES]
 
 
 @dataclass
@@ -40,18 +55,27 @@ class ScrapedProduct:
     error: Optional[str] = None
 
 
-def get_default_headers() -> dict[str, str]:
-    """Return realistic browser-like HTTP headers."""
+def get_default_headers(referer: str = "https://www.google.com/") -> dict[str, str]:
+    """Return realistic desktop Chrome HTTP headers."""
+    profile = random.choice(CHROME_PROFILES)
     return {
-        "User-Agent": random.choice(USER_AGENTS),
+        "User-Agent": profile["user_agent"],
         "Accept": (
             "text/html,application/xhtml+xml,application/xml;q=0.9,"
-            "image/avif,image/webp,*/*;q=0.8"
+            "image/avif,image/webp,image/apng,*/*;q=0.8,"
+            "application/signed-exchange;v=b3;q=0.7"
         ),
         "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
         "Accept-Encoding": "gzip, deflate, br",
-        "Cache-Control": "no-cache",
-        "Pragma": "no-cache",
+        "Sec-Ch-Ua": profile["sec_ch_ua"],
+        "Sec-Ch-Ua-Mobile": "?0",
+        "Sec-Ch-Ua-Platform": profile["platform"],
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+        "Referer": referer,
+        "Cache-Control": "max-age=0",
         "Upgrade-Insecure-Requests": "1",
     }
 
@@ -139,20 +163,33 @@ class BaseScraper(ABC):
         """Scrape product details from the given URL."""
 
     async def fetch_html(
-        self, url: str, timeout: float = 15.0
+        self,
+        url: str,
+        timeout: float = 15.0,
+        extra_headers: Optional[dict[str, str]] = None,
     ) -> tuple[Optional[str], Optional[str]]:
-        """Fetch page HTML with httpx. Returns (html_text, error_message)."""
+        """Fetch page HTML with httpx, falling back to curl_cffi on 403/429."""
+        headers = get_default_headers()
+        if extra_headers:
+            headers.update(extra_headers)
+
         try:
             async with httpx.AsyncClient(
-                headers=get_default_headers(),
+                headers=headers,
                 follow_redirects=True,
                 timeout=timeout,
             ) as client:
                 response = await client.get(url)
                 if response.status_code in (403, 429):
+                    cffi_html, cffi_err = await self.fetch_with_curl_cffi(
+                        url, timeout=timeout, headers=headers
+                    )
+                    if cffi_html is not None and not cffi_err:
+                        return cffi_html, None
                     return (
                         None,
-                        f"Bot koruması veya erişim engeli (HTTP {response.status_code}).",
+                        cffi_err
+                        or f"Bot koruması veya erişim engeli (HTTP {response.status_code}).",
                     )
                 if response.status_code >= 400:
                     return (
@@ -166,3 +203,37 @@ class BaseScraper(ABC):
             return None, f"Bağlantı hatası: {exc}"
         except Exception as exc:
             return None, f"Beklenmeyen indirme hatası: {exc}"
+
+    async def fetch_with_curl_cffi(
+        self,
+        url: str,
+        timeout: float = 15.0,
+        headers: Optional[dict[str, str]] = None,
+    ) -> tuple[Optional[str], Optional[str]]:
+        """Fetch URL using curl_cffi Chrome TLS/HTTP2 impersonation."""
+        try:
+            from curl_cffi.requests import AsyncSession
+        except ImportError:
+            return None, None
+
+        try:
+            async with AsyncSession(impersonate="chrome124") as session:
+                response = await session.get(
+                    url,
+                    headers=headers,
+                    timeout=timeout,
+                    allow_redirects=True,
+                )
+                if response.status_code in (403, 429):
+                    return (
+                        None,
+                        f"Bot koruması veya erişim engeli (HTTP {response.status_code}).",
+                    )
+                if response.status_code >= 400:
+                    return (
+                        None,
+                        f"Sayfa alınamadı (HTTP {response.status_code}).",
+                    )
+                return response.text, None
+        except Exception as exc:
+            return None, f"Tarayıcı benzeri bağlantı hatası: {exc}"

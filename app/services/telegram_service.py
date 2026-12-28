@@ -1,8 +1,9 @@
 """Telegram Bot notification service using httpx."""
 
+from contextvars import ContextVar
 import html
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 
@@ -12,6 +13,15 @@ logger = logging.getLogger(__name__)
 
 TELEGRAM_API_BASE = "https://api.telegram.org"
 
+_last_telegram_error: ContextVar[Optional[str]] = ContextVar(
+    "_last_telegram_error", default=None
+)
+
+
+def get_last_telegram_error() -> Optional[str]:
+    """Return the most recent Telegram delivery error in the current async context."""
+    return _last_telegram_error.get()
+
 
 def _format_price(value: Optional[float]) -> str:
     if value is None:
@@ -19,16 +29,17 @@ def _format_price(value: Optional[float]) -> str:
     return f"{value:,.2f} TL".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-async def send_telegram_message(text: str) -> bool:
-    """Send a message via Telegram Bot API. Returns False if unconfigured or on error."""
+async def send_telegram_message_detailed(text: str) -> tuple[bool, Optional[str]]:
+    """Send a message via Telegram Bot API and return (success, error_message)."""
+    _last_telegram_error.set(None)
     token = settings.TELEGRAM_BOT_TOKEN
     chat_id = settings.TELEGRAM_CHAT_ID
 
     if not token or not chat_id:
-        logger.warning(
-            "Telegram bildirim ayarları eksik (TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID boş)."
-        )
-        return False
+        err = "Telegram bildirim ayarları eksik (TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID boş)."
+        logger.warning(err)
+        _last_telegram_error.set(err)
+        return False, err
 
     endpoint = f"{TELEGRAM_API_BASE}/bot{token}/sendMessage"
     payload = {
@@ -42,23 +53,33 @@ async def send_telegram_message(text: str) -> bool:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(endpoint, json=payload)
             if response.status_code != 200:
-                logger.error(
-                    "Telegram API hatası (%s): %s",
-                    response.status_code,
-                    response.text[:300],
-                )
-                return False
+                err = f"Telegram API hatası ({response.status_code}): {response.text[:250]}"
+                logger.error(err)
+                _last_telegram_error.set(err)
+                return False, err
             data = response.json()
             if not data.get("ok"):
-                logger.error("Telegram API başarısız yanıt döndürdü: %s", data)
-                return False
-            return True
+                err = f"Telegram API başarısız yanıt döndürdü: {data.get('description', data)}"
+                logger.error(err)
+                _last_telegram_error.set(err)
+                return False, err
+            return True, None
     except httpx.TimeoutException:
-        logger.error("Telegram mesajı gönderilirken zaman aşımı (10 sn) oluştu.")
-        return False
+        err = "Telegram mesajı gönderilirken zaman aşımı (10 sn) oluştu."
+        logger.error(err)
+        _last_telegram_error.set(err)
+        return False, err
     except Exception as exc:
-        logger.exception("Telegram mesajı gönderilirken beklenmeyen hata: %s", exc)
-        return False
+        err = f"Telegram mesajı gönderilirken beklenmeyen hata: {exc}"
+        logger.exception(err)
+        _last_telegram_error.set(err)
+        return False, err
+
+
+async def send_telegram_message(text: str) -> bool:
+    """Send a message via Telegram Bot API. Returns False if unconfigured or on error."""
+    ok, _ = await send_telegram_message_detailed(text)
+    return ok
 
 
 async def send_price_alert(
@@ -68,6 +89,7 @@ async def send_price_alert(
     new_price: Optional[float],
     url: str,
     reason: str,
+    cheapest_offer: Optional[dict[str, Any]] = None,
 ) -> bool:
     """Format and send a price/stock alert message to Telegram."""
     safe_name = html.escape(product_name or "İsimsiz Ürün")
@@ -87,6 +109,19 @@ async def send_price_alert(
         )
     elif new_price is not None:
         lines.append(f"💰 <b>Güncel Fiyat:</b> <b>{_format_price(new_price)}</b>")
+
+    if cheapest_offer and cheapest_offer.get("price") is not None:
+        offer_platform = html.escape(str(cheapest_offer.get("platform", "")).upper())
+        offer_price = _format_price(cheapest_offer.get("price"))
+        offer_url = html.escape(str(cheapest_offer.get("url", "")))
+        if offer_url:
+            lines.append(
+                f'💡 <b>Diğer Sitelerdeki En Ucuz Fiyat:</b> {offer_platform} - <b>{offer_price}</b> (<a href="{offer_url}">Teklife Git</a>)'
+            )
+        else:
+            lines.append(
+                f"💡 <b>Diğer Sitelerdeki En Ucuz Fiyat:</b> {offer_platform} - <b>{offer_price}</b>"
+            )
 
     if safe_url:
         lines.append(f'🔗 <a href="{safe_url}">Ürüne Git</a>')

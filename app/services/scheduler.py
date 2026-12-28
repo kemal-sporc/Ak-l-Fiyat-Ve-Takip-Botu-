@@ -9,9 +9,14 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.database.db import SessionLocal
-from app.database.models import PriceHistory, Product
+from app.database.models import (
+    CrossPlatformOffer,
+    NotificationLog,
+    PriceHistory,
+    Product,
+)
 from app.scrapers.manager import scrape_product
-from app.services.telegram_service import send_price_alert
+from app.services.telegram_service import get_last_telegram_error, send_price_alert
 
 logger = logging.getLogger(__name__)
 
@@ -71,12 +76,27 @@ async def check_single_product(
 
         alert_reasons: list[str] = []
         new_price = product.current_price
-
-        if (
+        is_below_target = (
             product.target_price is not None
             and new_price is not None
             and new_price <= product.target_price
-        ):
+        )
+
+        if old_price is not None and new_price is not None and new_price != old_price:
+            pct_diff = ((new_price - old_price) / old_price) * 100 if old_price > 0 else 0.0
+            change_type = "düşüşü" if new_price < old_price else "yükselişi"
+            logger.info(
+                "Fiyat %s tespit edildi [%s] (id=%s, %s): %.2f TL -> %.2f TL (%+.1f%%)",
+                change_type,
+                now.strftime("%d.%m.%Y %H:%M:%S"),
+                product.id,
+                product.platform,
+                old_price,
+                new_price,
+                pct_diff,
+            )
+
+        if is_below_target:
             alert_reasons.append("Hedef Fiyat Yakalandı")
 
         if old_price is not None and new_price is not None and new_price < old_price:
@@ -85,7 +105,36 @@ async def check_single_product(
         if not old_in_stock and product.in_stock:
             alert_reasons.append("Ürün Stoğa Girdi")
 
+        cheapest_offer = (
+            session.query(CrossPlatformOffer)
+            .filter(
+                CrossPlatformOffer.product_id == product.id,
+                CrossPlatformOffer.price.isnot(None),
+            )
+            .order_by(CrossPlatformOffer.price.asc())
+            .first()
+        )
+
+        cheapest_offer_info: Optional[dict[str, Any]] = None
+        has_cheaper_alternative = (
+            cheapest_offer is not None
+            and cheapest_offer.price is not None
+            and new_price is not None
+            and cheapest_offer.price < new_price
+        )
+        if has_cheaper_alternative:
+            alert_reasons.append("Daha ucuz alternatif bulundu!")
+
+        if cheapest_offer and (is_below_target or has_cheaper_alternative):
+            cheapest_offer_info = {
+                "platform": cheapest_offer.platform,
+                "price": cheapest_offer.price,
+                "url": cheapest_offer.url,
+                "title": cheapest_offer.title,
+            }
+
         alert_sent = False
+        alert_error: Optional[str] = None
         if alert_reasons:
             reason_text = " & ".join(alert_reasons)
             alert_sent = await send_price_alert(
@@ -95,6 +144,44 @@ async def check_single_product(
                 new_price=new_price,
                 url=product.url,
                 reason=reason_text,
+                cheapest_offer=cheapest_offer_info,
+            )
+            if not alert_sent:
+                alert_error = (
+                    get_last_telegram_error()
+                    or "Telegram bildirimi gönderilemedi."
+                )
+                logger.error(
+                    "Telegram bildirimi başarısız (product_id=%s, sebep=%s): %s",
+                    product.id,
+                    reason_text,
+                    alert_error,
+                )
+
+            session.add(
+                NotificationLog(
+                    product_id=product.id,
+                    product_name=product.name,
+                    platform=product.platform,
+                    event_type="cheaper_offer"
+                    if has_cheaper_alternative and not is_below_target
+                    else "alert",
+                    reason=reason_text,
+                    success=alert_sent,
+                    error_message=alert_error,
+                    created_at=now,
+                )
+            )
+            session.commit()
+
+            alert_status_message = (
+                "Telegram bildirimi gönderildi."
+                if alert_sent
+                else f"Telegram bildirimi gönderilmedi (sebep: {alert_error})"
+            )
+        else:
+            alert_status_message = (
+                "Telegram bildirimi gönderilmedi (sebep: Fiyat hedef üstünde ve düşüş/ucuz alternatif yok)"
             )
 
         return {
@@ -103,6 +190,8 @@ async def check_single_product(
             "price": product.current_price,
             "in_stock": product.in_stock,
             "alert_sent": alert_sent,
+            "alert_error": alert_error,
+            "alert_status_message": alert_status_message,
             "reasons": alert_reasons,
         }
     except Exception as exc:

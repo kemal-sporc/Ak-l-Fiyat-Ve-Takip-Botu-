@@ -1,60 +1,213 @@
 {% extends "base.html" %}
 
 {% block title %}{{ product.name }} - Fiyat Geçmişi{% endblock %}
+{% block page_title %}Ürün Fiyat Analizi{% endblock %}
 
 {% block head_extra %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 {% endblock %}
 
 {% block content %}
-<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+<div class="mb-7 flex flex-wrap items-center justify-between gap-4">
   <div>
-    <a href="/" class="text-xs text-indigo-400 hover:text-indigo-300 transition">&larr; Dashboard'a Dön</a>
-    <h1 class="text-xl sm:text-2xl font-bold text-white mt-2">{{ product.name }}</h1>
-    <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-400">
-      <span class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 font-medium">{{ product.platform | upper }}</span>
-      <span>Durum: <strong class="{{ 'text-emerald-400' if product.in_stock else 'text-rose-400' }}">{{ 'Stokta' if product.in_stock else 'Stok Dışı' }}</strong></span>
-      <a href="{{ product.url }}" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline">Orijinal Sayfaya Git &rarr;</a>
+    <a href="/" class="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 transition">
+      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+      </svg>
+      <span>Dashboard'a Dön</span>
+    </a>
+    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-zinc-50 mt-2 tracking-tight">{{ product.name }}</h1>
+    <div class="flex flex-wrap items-center gap-2.5 mt-2.5 text-xs text-slate-600 dark:text-zinc-400">
+      <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700 font-semibold">{{ product.platform | upper }}</span>
+      <span class="px-2.5 py-0.5 rounded-full border {{ 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20' if product.in_stock else 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/25' }} font-medium">
+        {{ 'Stokta' if product.in_stock else 'Stok Dışı' }}
+      </span>
+      <a href="{{ product.url }}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">Orijinal Sayfaya Git &rarr;</a>
     </div>
   </div>
-  <button type="button"
-          onclick="checkProductNow({{ product.id }}, this)"
-          class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer">
-    Şimdi Kontrol Et
-  </button>
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button"
+            onclick="compareProductNow({{ product.id }}, this)"
+            class="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/25 text-sm font-medium transition cursor-pointer">
+      Diğer Sitelerde Ara
+    </button>
+    <button type="button"
+            onclick="checkProductNow({{ product.id }}, this)"
+            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium shadow-sm shadow-indigo-600/20 transition cursor-pointer">
+      Şimdi Kontrol Et
+    </button>
+  </div>
 </div>
 
 <!-- Chart Card -->
-<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 mb-8">
-  <h2 class="text-base font-semibold text-white mb-4">Fiyat Geçmişi Grafiği</h2>
+<section class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-6 mb-7 shadow-sm dark:shadow-none">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-zinc-50 mb-4">Fiyat Geçmişi Grafiği</h2>
   {% if history %}
   <div class="relative h-72 w-full">
     <canvas id="priceChart"></canvas>
   </div>
   {% else %}
-  <p class="text-sm text-slate-400 py-8 text-center">Henüz fiyat geçmişi kaydı bulunmuyor.</p>
+  <p class="text-sm text-slate-500 dark:text-zinc-400 py-8 text-center">Henüz fiyat geçmişi kaydı bulunmuyor.</p>
+  {% endif %}
+</section>
+
+<!-- Price Analytics Summary Cards -->
+<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-5 shadow-sm dark:shadow-none">
+    <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">En Düşük Fiyat</p>
+    <p class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2 tabular-nums">
+      {% if analytics.min_price is not none %}
+        {{ "{:,.2f}".format(analytics.min_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+      {% else %}
+        -
+      {% endif %}
+    </p>
+    <p class="text-xs text-slate-500 dark:text-zinc-500 mt-1 tabular-nums">{{ analytics.min_price_date or 'Veri yok' }}</p>
+  </div>
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-5 shadow-sm dark:shadow-none">
+    <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">En Yüksek Fiyat</p>
+    <p class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-2 tabular-nums">
+      {% if analytics.max_price is not none %}
+        {{ "{:,.2f}".format(analytics.max_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+      {% else %}
+        -
+      {% endif %}
+    </p>
+    <p class="text-xs text-slate-500 dark:text-zinc-500 mt-1 tabular-nums">{{ analytics.max_price_date or 'Veri yok' }}</p>
+  </div>
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-5 shadow-sm dark:shadow-none">
+    <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">Ortalama Fiyat</p>
+    <p class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-2 tabular-nums">
+      {% if analytics.avg_price is not none %}
+        {{ "{:,.2f}".format(analytics.avg_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+      {% else %}
+        -
+      {% endif %}
+    </p>
+    <p class="text-xs text-slate-500 dark:text-zinc-500 mt-1 tabular-nums">{{ analytics.total_records }} kayıt üzerinden</p>
+  </div>
+  <div class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-5 shadow-sm dark:shadow-none">
+    <p class="text-xs font-medium text-slate-500 dark:text-zinc-400">En Çok Düşüş Eğilimi</p>
+    <p class="text-sm font-semibold text-amber-600 dark:text-amber-300 mt-2 leading-snug">{{ analytics.best_drop_window }}</p>
+    <p class="text-xs text-slate-500 dark:text-zinc-500 mt-1 tabular-nums">{{ analytics.drop_count }} düşüş / {{ analytics.increase_count }} yükseliş</p>
+  </div>
+</section>
+
+<!-- Price Change Timeline Table -->
+<section class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden mb-7 shadow-sm dark:shadow-none">
+  <div class="px-6 py-4 border-b border-slate-200/80 dark:border-zinc-800">
+    <h2 class="text-base font-semibold text-slate-900 dark:text-zinc-50">Fiyat Değişim Zaman Çizelgesi ({{ analytics.changes | length }})</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-50 dark:bg-zinc-950/60 text-xs uppercase text-slate-500 dark:text-zinc-400">
+        <tr>
+          <th class="px-6 py-3">Tarih / Saat Aralığı</th>
+          <th class="px-6 py-3">Eski Fiyat</th>
+          <th class="px-6 py-3">Yeni Fiyat</th>
+          <th class="px-6 py-3">Değişim</th>
+          <th class="px-6 py-3">Durum</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200/70 dark:divide-zinc-800/70">
+        {% for item in analytics.changes %}
+        <tr class="hover:bg-slate-50 dark:hover:bg-zinc-800/30">
+          <td class="px-6 py-3.5 text-slate-700 dark:text-zinc-300 whitespace-nowrap tabular-nums">{{ item.from_date_str }} &rarr; {{ item.to_date_str }}</td>
+          <td class="px-6 py-3.5 text-slate-500 dark:text-zinc-400 tabular-nums">
+            {{ "{:,.2f}".format(item.old_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+          </td>
+          <td class="px-6 py-3.5 font-semibold text-slate-900 dark:text-zinc-100 tabular-nums">
+            {{ "{:,.2f}".format(item.new_price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+          </td>
+          <td class="px-6 py-3.5 font-semibold tabular-nums {{ 'text-emerald-600 dark:text-emerald-400' if item.direction == 'drop' else 'text-rose-600 dark:text-rose-400' }}">
+            {{ '+' if item.diff_amount > 0 else '-' }}{{ "{:,.2f}".format(item.diff_amount | abs).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+            ({{ '+' if item.diff_percent > 0 else '-' }}%{{ "%.1f"|format(item.diff_percent | abs) | replace('.', ',') }})
+          </td>
+          <td class="px-6 py-3.5">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium {{ 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' if item.direction == 'drop' else 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' }}">
+              {{ 'Düşüş' if item.direction == 'drop' else 'Yükseliş' }}
+            </span>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="px-6 py-8 text-center text-slate-500">Henüz fiyat değişimi kaydedilmedi.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Cross-Platform Offers Section -->
+<section class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden mb-7 shadow-sm dark:shadow-none">
+  <div class="px-6 py-4 border-b border-slate-200/80 dark:border-zinc-800 flex items-center justify-between gap-4">
+    <h2 class="text-base font-semibold text-slate-900 dark:text-zinc-50">Diğer Sitelerdeki Fiyatlar ({{ offers | length }})</h2>
+    <button type="button"
+            onclick="compareProductNow({{ product.id }}, this)"
+            class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:text-emerald-300 text-xs font-medium transition cursor-pointer">
+      Yenile
+    </button>
+  </div>
+  {% if offers %}
+  <div class="divide-y divide-slate-200/70 dark:divide-zinc-800/70">
+    {% for offer in offers %}
+    <div class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 {{ 'bg-emerald-50/70 dark:bg-emerald-950/20' if offer.is_cheapest else '' }}">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase bg-slate-100 text-slate-800 dark:bg-zinc-800 dark:text-zinc-200">{{ offer.platform }}</span>
+          {% if offer.is_cheapest %}
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30">
+            En Uygun
+          </span>
+          {% elif offer.is_more_expensive %}
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700">
+            Daha Pahalı
+          </span>
+          {% endif %}
+        </div>
+        <p class="text-sm text-slate-700 dark:text-zinc-200 truncate">{{ offer.title }}</p>
+      </div>
+      <div class="flex items-center gap-4 shrink-0">
+        <span class="text-lg font-bold tabular-nums {{ 'text-emerald-600 dark:text-emerald-400' if offer.is_cheapest else 'text-slate-900 dark:text-zinc-100' }}">
+          {% if offer.price is not none %}
+            {{ "{:,.2f}".format(offer.price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
+          {% else %}
+            -
+          {% endif %}
+        </span>
+        <a href="{{ offer.url }}" target="_blank" rel="noopener noreferrer"
+           class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 dark:text-indigo-300 text-xs font-medium transition">
+          Ürüne Git &rarr;
+        </a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="px-6 py-8 text-center text-sm text-slate-500">Henüz diğer sitelerden fiyat bulunamadı. "Diğer Sitelerde Ara" butonuna basarak arama başlatabilirsiniz.</p>
   {% endif %}
 </section>
 
 <!-- History Table -->
-<section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-  <div class="px-6 py-4 border-b border-slate-800">
-    <h2 class="text-base font-semibold text-white">Kayıt Geçmişi ({{ history | length }})</h2>
+<section class="bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm dark:shadow-none">
+  <div class="px-6 py-4 border-b border-slate-200/80 dark:border-zinc-800">
+    <h2 class="text-base font-semibold text-slate-900 dark:text-zinc-50">Kayıt Geçmişi ({{ history | length }})</h2>
   </div>
   <div class="overflow-x-auto">
     <table class="w-full text-left text-sm">
-      <thead class="bg-slate-950/60 text-xs uppercase text-slate-400">
+      <thead class="bg-slate-50 dark:bg-zinc-950/60 text-xs uppercase text-slate-500 dark:text-zinc-400">
         <tr>
           <th class="px-6 py-3">Tarih (UTC)</th>
           <th class="px-6 py-3">Fiyat</th>
           <th class="px-6 py-3">Stok Durumu</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-800/70">
+      <tbody class="divide-y divide-slate-200/70 dark:divide-zinc-800/70">
         {% for row in history | reverse %}
-        <tr class="hover:bg-slate-800/30">
-          <td class="px-6 py-3.5 text-slate-300">{{ row.recorded_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
-          <td class="px-6 py-3.5 font-semibold text-white">
+        <tr class="hover:bg-slate-50 dark:hover:bg-zinc-800/30">
+          <td class="px-6 py-3.5 text-slate-700 dark:text-zinc-300 tabular-nums">{{ row.recorded_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+          <td class="px-6 py-3.5 font-semibold text-slate-900 dark:text-zinc-100 tabular-nums">
             {% if row.price is not none %}
               {{ "{:,.2f}".format(row.price).replace(",", "X").replace(".", ",").replace("X", ".") }} TL
             {% else %}
@@ -62,7 +215,7 @@
             {% endif %}
           </td>
           <td class="px-6 py-3.5">
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium {{ 'bg-emerald-500/15 text-emerald-300' if row.in_stock else 'bg-rose-500/15 text-rose-300' }}">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium {{ 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' if row.in_stock else 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' }}">
               {{ 'Stokta' if row.in_stock else 'Stok Dışı' }}
             </span>
           </td>
@@ -92,8 +245,17 @@
     {% endfor %}
   ];
 
+  function getChartColors(isDark) {
+    return {
+      legend: isDark ? "#d4d4d8" : "#334155",
+      ticks: isDark ? "#a1a1aa" : "#64748b",
+      grid: isDark ? "rgba(161, 161, 170, 0.1)" : "rgba(100, 116, 139, 0.15)"
+    };
+  }
+
+  const initialColors = getChartColors(document.documentElement.classList.contains("dark"));
   const ctx = document.getElementById("priceChart").getContext("2d");
-  new Chart(ctx, {
+  const priceChart = new Chart(ctx, {
     type: "line",
     data: {
       labels,
@@ -115,20 +277,30 @@
       maintainAspectRatio: false,
       plugins: {
         legend: {
-          labels: { color: "#cbd5e1" }
+          labels: { color: initialColors.legend }
         }
       },
       scales: {
         x: {
-          ticks: { color: "#94a3b8" },
-          grid: { color: "rgba(148, 163, 184, 0.1)" }
+          ticks: { color: initialColors.ticks },
+          grid: { color: initialColors.grid }
         },
         y: {
-          ticks: { color: "#94a3b8" },
-          grid: { color: "rgba(148, 163, 184, 0.1)" }
+          ticks: { color: initialColors.ticks },
+          grid: { color: initialColors.grid }
         }
       }
     }
+  });
+
+  window.addEventListener("themechange", (e) => {
+    const c = getChartColors(e.detail.isDark);
+    priceChart.options.plugins.legend.labels.color = c.legend;
+    priceChart.options.scales.x.ticks.color = c.ticks;
+    priceChart.options.scales.x.grid.color = c.grid;
+    priceChart.options.scales.y.ticks.color = c.ticks;
+    priceChart.options.scales.y.grid.color = c.grid;
+    priceChart.update();
   });
 </script>
 {% endif %}
